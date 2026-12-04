@@ -8,14 +8,27 @@ from typing import Any
 from langgraph.types import interrupt
 
 from app.graph.state import (
-    AlternativeDateWindow,
     TripPreferences,
     TripState,
     TripStop,
     WeatherOverview,
 )
 from app.tools.finance_info import fetch_fx_rates
-from app.tools.open_meteo import fetch_stop_weather, geocode_city
+from app.tools.open_meteo import (
+    fetch_stop_weather,
+    find_alternative_windows,
+    geocode_city,
+)
+
+
+def _shift_stops(stops: list[TripStop], delta_days: int) -> list[TripStop]:
+    """Shift all stop arrival and departure dates by delta_days and clear stale weather."""
+    shifted: list[TripStop] = []
+    for s in stops:
+        arr = (datetime.strptime(s.arrival_date, "%Y-%m-%d").date() + timedelta(days=delta_days)).isoformat()
+        dep = (datetime.strptime(s.departure_date, "%Y-%m-%d").date() + timedelta(days=delta_days)).isoformat()
+        shifted.append(s.model_copy(update={"arrival_date": arr, "departure_date": dep, "weather": None}))
+    return shifted
 
 
 async def weather_node(state: TripState) -> dict[str, Any]:
@@ -23,6 +36,10 @@ async def weather_node(state: TripState) -> dict[str, Any]:
     prefs = state.get("preferences") or TripPreferences()
     stops = list(state.get("stops") or [])
     overview = state.get("weather_overview") or WeatherOverview()
+
+    # Clear "rescheduled" flag upon re-entry so downstream routing doesn't loop infinitely
+    if overview.weather_decision == "rescheduled":
+        overview = overview.model_copy(update={"weather_decision": "pending"})
 
     origin_geo = state.get("origin_geo")
     if origin_geo is None and prefs.origin:
@@ -42,17 +59,9 @@ async def weather_node(state: TripState) -> dict[str, Any]:
     overview = overview.model_copy(update={"overall_severity": worst})
 
     if worst == "bad" and overview.weather_decision == "pending" and prefs.start_date and prefs.end_date:
-        start = datetime.strptime(prefs.start_date, "%Y-%m-%d").date()
-        end = datetime.strptime(prefs.end_date, "%Y-%m-%d").date()
-        alt_windows = [
-            AlternativeDateWindow(
-                start_date=(start + timedelta(days=offset)).isoformat(),
-                end_date=(end + timedelta(days=offset)).isoformat(),
-                score=0.8,
-                weather_summary=f"Alternative window ({'+' if offset > 0 else ''}{offset} days)",
-            )
-            for offset in (7, 14, -7)
-        ]
+        alt_windows = await find_alternative_windows(
+            updated_stops, prefs.start_date, prefs.end_date
+        )
         decision = interrupt(
             {
                 "type": "weather_advisory",
@@ -69,6 +78,10 @@ async def weather_node(state: TripState) -> dict[str, Any]:
         if isinstance(decision, dict) and decision.get("action") == "switch_dates":
             new_start = decision.get("start_date", prefs.start_date)
             new_end = decision.get("end_date", prefs.end_date)
+            old_d = datetime.strptime(prefs.start_date, "%Y-%m-%d").date()
+            new_d = datetime.strptime(new_start, "%Y-%m-%d").date()
+            delta_days = (new_d - old_d).days
+            shifted_stops = _shift_stops(updated_stops, delta_days)
             prefs = prefs.model_copy(update={"start_date": new_start, "end_date": new_end})
             overview = overview.model_copy(
                 update={"weather_decision": "rescheduled", "alternative_windows": alt_windows}
@@ -76,7 +89,7 @@ async def weather_node(state: TripState) -> dict[str, Any]:
             return {
                 "preferences": prefs,
                 "origin_geo": origin_geo,
-                "stops": updated_stops,
+                "stops": shifted_stops,
                 "weather_overview": overview,
             }
         overview = overview.model_copy(update={"weather_decision": "approved_anyway"})
