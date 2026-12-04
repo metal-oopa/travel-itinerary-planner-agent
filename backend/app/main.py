@@ -102,9 +102,25 @@ async def lifespan(app: FastAPI):
     await _init_auth_tables(sqlite_path)
     app.state.sqlite_path = sqlite_path
 
-    async with AsyncSqliteSaver.from_conn_string(str(sqlite_path)) as checkpointer:
-        app.state.graph = build_trip_graph(checkpointer=checkpointer)
-        yield
+    if settings.database_url:
+        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+        from psycopg.rows import dict_row
+        from psycopg_pool import AsyncConnectionPool
+
+        async with AsyncConnectionPool(
+            conninfo=settings.database_url,
+            min_size=1,
+            max_size=10,
+            kwargs={"autocommit": True, "row_factory": dict_row, "prepare_threshold": 0},
+        ) as pool:
+            checkpointer = AsyncPostgresSaver(pool)
+            await checkpointer.setup()
+            app.state.graph = build_trip_graph(checkpointer=checkpointer)
+            yield
+    else:
+        async with AsyncSqliteSaver.from_conn_string(str(sqlite_path)) as checkpointer:
+            app.state.graph = build_trip_graph(checkpointer=checkpointer)
+            yield
 
 
 app = FastAPI(title="VoyageGraph API", version="0.1.0", lifespan=lifespan)
