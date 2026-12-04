@@ -1,5 +1,6 @@
 "use client";
 
+import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import type { DayPlan, TripStop } from "@/types/trip";
 
@@ -24,7 +25,7 @@ export function TripMap({ stops, activeDay }: TripMapProps) {
       if (activeDay) {
         for (const s of activeDay.stops) {
           if (s.lat != null && s.lon != null) {
-            coords.push([s.lat, s.lon, s.title]);
+            coords.push([s.lat, s.lon, `${s.time_slot}: ${s.title}`]);
           }
         }
       }
@@ -41,13 +42,15 @@ export function TripMap({ stops, activeDay }: TripMapProps) {
         : [20, 0];
       mapInstance = L.map(containerRef.current).setView(
         center,
-        coords.length ? 11 : 2
+        coords.length ? 12 : 2
       );
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors",
       }).addTo(mapInstance);
 
+      const latLngs: Array<[number, number]> = [];
       for (const [lat, lon, label] of coords) {
+        latLngs.push([lat, lon]);
         L.circleMarker([lat, lon], {
           radius: 7,
           color: "#0f626a",
@@ -56,6 +59,13 @@ export function TripMap({ stops, activeDay }: TripMapProps) {
         })
           .bindPopup(label)
           .addTo(mapInstance);
+      }
+
+      if (latLngs.length >= 2) {
+        L.polyline(latLngs, { color: "#0f626a", weight: 2.5, dashArray: "5 5" }).addTo(
+          mapInstance
+        );
+        mapInstance.fitBounds(latLngs, { padding: [30, 30] });
       }
     }
 
@@ -68,7 +78,10 @@ export function TripMap({ stops, activeDay }: TripMapProps) {
 
   return (
     <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-      <div ref={containerRef} className="h-72 w-full" />
+      <div className="border-b border-stone-100 px-4 py-2 text-xs font-medium text-stone-600">
+        {activeDay ? `Day ${activeDay.day_number} Map · ${activeDay.stop_city}` : "Route Map"}
+      </div>
+      <div ref={containerRef} className="h-80 w-full" />
     </div>
   );
 }

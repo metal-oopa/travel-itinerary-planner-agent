@@ -209,6 +209,7 @@ export default function HomePage() {
               <LogisticsKit
                 budget={tripState.budget}
                 logistics={tripState.trip_logistics}
+                fxRates={tripState.fx_rates}
               />
             </div>
           )}
