@@ -13,6 +13,9 @@ export function AuthModal({ apiBase, onSuccess, onClose }: AuthModalProps) {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [geminiKey, setGeminiKey] = useState("");
+  const [serpApiKey, setSerpApiKey] = useState("");
+  const [tavilyKey, setTavilyKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -21,6 +24,16 @@ export function AuthModal({ apiBase, onSuccess, onClose }: AuthModalProps) {
     setError(null);
     setLoading(true);
     try {
+      if (geminiKey || serpApiKey || tavilyKey) {
+        localStorage.setItem(
+          "vg_byok",
+          JSON.stringify({
+            gemini: geminiKey.trim(),
+            serpapi: serpApiKey.trim(),
+            tavily: tavilyKey.trim(),
+          })
+        );
+      }
       const endpoint =
         mode === "login" ? "/api/auth/login" : "/api/auth/register";
       const payload =
@@ -105,6 +118,35 @@ export function AuthModal({ apiBase, onSuccess, onClose }: AuthModalProps) {
               placeholder="At least 6 characters"
             />
           </div>
+
+          <details className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs">
+            <summary className="cursor-pointer font-medium text-stone-700">
+              Optional: Bring Your Own API Keys (BYOK)
+            </summary>
+            <div className="mt-2 space-y-2">
+              <input
+                type="password"
+                value={geminiKey}
+                onChange={(e) => setGeminiKey(e.target.value)}
+                placeholder="Gemini API Key (bypasses daily cap)"
+                className="w-full rounded border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+              <input
+                type="password"
+                value={serpApiKey}
+                onChange={(e) => setSerpApiKey(e.target.value)}
+                placeholder="SerpApi Key (live flights/hotels)"
+                className="w-full rounded border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+              <input
+                type="password"
+                value={tavilyKey}
+                onChange={(e) => setTavilyKey(e.target.value)}
+                placeholder="Tavily Key (web search)"
+                className="w-full rounded border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+            </div>
+          </details>
 
           {error && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">

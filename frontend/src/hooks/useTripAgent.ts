@@ -12,6 +12,21 @@ import type {
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
+function getByokHeaders(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem("vg_byok");
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    const headers: Record<string, string> = {};
+    if (parsed.gemini) headers["X-Gemini-Key"] = parsed.gemini;
+    if (parsed.serpapi) headers["X-SerpApi-Key"] = parsed.serpapi;
+    if (parsed.tavily) headers["X-Tavily-Key"] = parsed.tavily;
+    return headers;
+  } catch {
+    return {};
+  }
+}
+
 export function useTripAgent() {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -134,6 +149,7 @@ export function useTripAgent() {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
+            ...getByokHeaders(),
           },
           body: JSON.stringify({ thread_id: newThreadId, prompt, preferences }),
         });
@@ -185,6 +201,7 @@ export function useTripAgent() {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
+            ...getByokHeaders(),
           },
           body: JSON.stringify({ message }),
         });
@@ -210,7 +227,7 @@ export function useTripAgent() {
         if (res.ok) {
           const data = await res.json();
           setTripState(data.state || {});
-          setInterrupt(null);
+          setInterrupt(data.interrupt || null);
         }
       } catch {
         setError("Could not load saved trip");

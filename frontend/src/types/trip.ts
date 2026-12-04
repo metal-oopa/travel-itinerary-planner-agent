@@ -181,6 +181,7 @@ export interface TripState {
 export interface InterruptPayload {
   type: "clarification" | "weather_advisory";
   missing_fields?: string[];
+  proposed_stops?: TripStop[];
   questions?: string[];
   severity?: string;
   summary?: string;

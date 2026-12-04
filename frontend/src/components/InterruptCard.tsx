@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import type { InterruptPayload } from "@/types/trip";
+import type { InterruptPayload, TripStop } from "@/types/trip";
 
 interface InterruptCardProps {
   interrupt: InterruptPayload;
   onResume: (payload: Record<string, unknown>) => void;
+}
+
+function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 export function InterruptCard({ interrupt, onResume }: InterruptCardProps) {
@@ -22,6 +28,23 @@ export function InterruptCard({ interrupt, onResume }: InterruptCardProps) {
   const [budget, setBudget] = useState(
     String(interrupt.extracted_so_far?.budget_amount || "")
   );
+  const [stops, setStops] = useState<TripStop[]>(interrupt.proposed_stops || []);
+
+  function updateStopNights(index: number, nextNights: number) {
+    const safeNights = Math.max(1, nextNights);
+    setStops((prev) => {
+      const updated = prev.map((s, idx) =>
+        idx === index ? { ...s, nights: safeNights } : { ...s }
+      );
+      let cursor = updated[0]?.arrival_date || startDate;
+      return updated.map((s) => {
+        const dep = cursor ? addDays(cursor, s.nights) : s.departure_date;
+        const next = { ...s, arrival_date: cursor, departure_date: dep };
+        cursor = dep;
+        return next;
+      });
+    });
+  }
 
   if (interrupt.type === "weather_advisory") {
     return (
@@ -123,6 +146,38 @@ export function InterruptCard({ interrupt, onResume }: InterruptCardProps) {
         />
       </div>
 
+      {stops.length >= 2 && (
+        <div className="mt-4 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-stone-600">
+            Multi-Stop Night Split
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {stops.map((stop, idx) => (
+              <div
+                key={stop.stop_index}
+                className="flex items-center justify-between rounded bg-white px-3 py-2 text-xs"
+              >
+                <div>
+                  <div className="font-medium text-slate-900">{stop.city}</div>
+                  <div className="text-[11px] text-stone-500">
+                    {stop.arrival_date} → {stop.departure_date}
+                  </div>
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  value={stop.nights}
+                  onChange={(e) =>
+                    updateStopNights(idx, Number(e.target.value) || 1)
+                  }
+                  className="w-16 rounded border border-stone-300 px-2 py-1 text-right text-xs"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <button
         type="button"
         onClick={() =>
@@ -133,8 +188,9 @@ export function InterruptCard({ interrupt, onResume }: InterruptCardProps) {
               .map((s) => s.trim())
               .filter(Boolean),
             start_date: startDate,
-            end_date: endDate,
+            end_date: stops.length >= 2 ? stops[stops.length - 1].departure_date : endDate,
             budget_amount: Number(budget) || 0,
+            ...(stops.length >= 2 ? { proposed_stops: stops } : {}),
           })
         }
         className="mt-4 rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white hover:bg-teal-900"
