@@ -53,35 +53,77 @@ export function TransportPanel({ legs }: TransportPanelProps) {
                 {leg.from_city} → {leg.to_city}
               </h4>
               <span className="text-xs text-stone-500">
-                {leg.departure_date} · {leg.distance_km} km
+                {leg.departure_date}
+                {leg.distance_km > 0 ? ` · ${leg.distance_km} km` : ""}
               </span>
             </div>
             <div className="space-y-2">
-              {options.map((opt, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between rounded-lg border border-stone-100 bg-stone-50/70 px-3 py-2"
-                >
-                  <div>
-                    <div className="text-sm font-medium text-slate-900">
-                      {opt.operator || opt.mode.toUpperCase()}
+              {options.length === 0 ? (
+                <p className="text-xs text-stone-500">
+                  No {filter} options for this leg.
+                </p>
+              ) : (
+                options.map((opt, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-100 bg-stone-50/70 px-3 py-2.5"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-stone-700">
+                          {opt.mode}
+                        </span>
+                        <span className="text-sm font-medium text-slate-900">
+                          {opt.operator || opt.mode.toUpperCase()}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            opt.data_source === "live_search"
+                              ? "bg-teal-50 text-teal-800 ring-1 ring-teal-200"
+                              : "bg-stone-100 text-stone-600"
+                          }`}
+                        >
+                          {opt.data_source === "live_search"
+                            ? "Live Search"
+                            : "Estimated + Link"}
+                        </span>
+                      </div>
+                      <div className="text-xs text-stone-600">
+                        {opt.route_summary}
+                        {opt.duration ? ` · ${opt.duration}` : ""}
+                        {opt.stops > 0 ? ` · ${opt.stops} stop(s)` : ""}
+                      </div>
+                      {(opt.departure_time || opt.notes) && (
+                        <div className="text-[11px] text-stone-500">
+                          {opt.departure_time && opt.arrival_time
+                            ? `${opt.departure_time} → ${opt.arrival_time}`
+                            : ""}
+                          {opt.departure_time && opt.notes ? " · " : ""}
+                          {opt.notes}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-xs text-stone-500">
-                      {opt.route_summary}
+
+                    <div className="flex items-center gap-3">
+                      {opt.estimated_price != null && (
+                        <span className="text-sm font-semibold text-slate-900">
+                          {opt.estimated_price.toLocaleString()} {opt.currency}
+                        </span>
+                      )}
+                      {opt.booking_url && (
+                        <a
+                          href={opt.booking_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg bg-teal-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-900"
+                        >
+                          Book / View
+                        </a>
+                      )}
                     </div>
                   </div>
-                  {opt.booking_url && (
-                    <a
-                      href={opt.booking_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-lg bg-teal-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-900"
-                    >
-                      Check Live Fares
-                    </a>
-                  )}
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         );
