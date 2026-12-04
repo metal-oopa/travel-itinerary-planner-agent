@@ -81,6 +81,17 @@ async def _init_auth_tables(db_path: Path) -> None:
             )
             """
         )
+        await db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS usage_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                day TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
         await db.commit()
 
 
@@ -162,6 +173,36 @@ async def me(current_user: UserPublic = Depends(get_current_user)) -> UserPublic
     return current_user
 
 
+async def _check_and_record_quota(
+    user_id: str,
+    action: str,
+    *,
+    byok_gemini: str | None,
+) -> None:
+    """Enforce daily per-user quota unless user supplies their own Gemini BYOK key."""
+    if byok_gemini and byok_gemini.strip():
+        return
+    s = get_settings()
+    limit = s.daily_new_trip_limit if action == "new_trip" else s.daily_refinement_limit
+    async with aiosqlite.connect(app.state.sqlite_path) as db:
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM usage_logs WHERE user_id = ? AND action = ? AND day = DATE('now')",
+            (user_id, action),
+        )
+        row = await cursor.fetchone()
+        count = int(row[0]) if row else 0
+        if count >= limit:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Daily {action} limit ({limit}) reached. Supply X-Gemini-Key to bypass.",
+            )
+        await db.execute(
+            "INSERT INTO usage_logs (user_id, action, day) VALUES (?, ?, DATE('now'))",
+            (user_id, action),
+        )
+        await db.commit()
+
+
 async def _verify_thread_owner(thread_id: str, user_id: str) -> None:
     async with aiosqlite.connect(app.state.sqlite_path) as db:
         cursor = await db.execute(
@@ -226,6 +267,7 @@ async def start_trip(
     x_serpapi_key: str | None = Header(default=None),
     x_tavily_key: str | None = Header(default=None),
 ) -> StreamingResponse:
+    await _check_and_record_quota(current_user.id, "new_trip", byok_gemini=x_gemini_key)
     thread_id = body.thread_id or str(uuid.uuid4())
     prefs = body.preferences or TripPreferences()
     title = ", ".join(prefs.destinations) if prefs.destinations else (body.prompt[:40] or "New Trip")
@@ -276,8 +318,10 @@ async def message_trip(
     thread_id: str,
     body: MessageTripRequest,
     current_user: UserPublic = Depends(get_current_user),
+    x_gemini_key: str | None = Header(default=None),
 ) -> StreamingResponse:
     await _verify_thread_owner(thread_id, current_user.id)
+    await _check_and_record_quota(current_user.id, "refinement", byok_gemini=x_gemini_key)
     config = {"configurable": {"thread_id": thread_id}}
     return StreamingResponse(
         _stream_graph_run(
@@ -297,8 +341,15 @@ async def get_trip(
     await _verify_thread_owner(thread_id, current_user.id)
     config = {"configurable": {"thread_id": thread_id}}
     snapshot = await app.state.graph.aget_state(config)
+    pending_interrupt = None
+    for task in getattr(snapshot, "tasks", ()) or ():
+        interrupts = getattr(task, "interrupts", ()) or ()
+        if interrupts:
+            pending_interrupt = interrupts[0].value
+            break
     return {
         "thread_id": thread_id,
         "state": snapshot.values,
         "next": list(snapshot.next or ()),
+        "interrupt": pending_interrupt,
     }
