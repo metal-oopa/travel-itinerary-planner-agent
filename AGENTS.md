@@ -32,6 +32,6 @@ Behavioral guidelines to reduce common LLM coding mistakes. Use when writing, re
 
 ## 5\. Incremental Commits
 
-* Make small, meaningful incremental changes, verify them, and create a git commit after each increment before moving to the next.
+* Make meaningful incremental changes, verify them, and create a git commit after each increment before moving to the next.
 
 

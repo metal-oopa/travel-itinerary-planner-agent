@@ -43,7 +43,7 @@ def test_merge_preferences_explicit_wins():
     assert merged.budget_amount == 2500
 
 
-@pytest.mark.skip(reason="Skipped per user request")
+@pytest.mark.skip(reason="later")
 async def test_intake_interrupt_and_resume():
     mock_extracted = TripPreferences(destinations=["Rome"], travelers_count=2)
 
